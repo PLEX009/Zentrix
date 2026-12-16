@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+:root {
+  --zentrix-navy: #102B46;
+  --zentrix-navy-deep: #091B2D;
+  --zentrix-navy-elevated: #153657;
+  --zentrix-blue: #1769AA;
+  --zentrix-electric: #318CE7;
+  --zentrix-white: #FFFFFF;
+  --zentrix-light: #F1F4F7;
+  --zentrix-slate: #343F4B;
+  --zentrix-gold: #C6A45C;
+  --zentrix-gold-soft: rgba(198, 164, 92, 0.22);
+  --zentrix-border-light: rgba(16, 43, 70, 0.12);
+  --zentrix-border-dark: rgba(255, 255, 255, 0.12);
+}
+
+@theme inline {
+  --color-zentrix-navy: var(--zentrix-navy);
+  --color-zentrix-navy-deep: var(--zentrix-navy-deep);
+  --color-zentrix-navy-elevated: var(--zentrix-navy-elevated);
+  --color-zentrix-blue: var(--zentrix-blue);
+  --color-zentrix-electric: var(--zentrix-electric);
+  --color-zentrix-white: var(--zentrix-white);
+  --color-zentrix-light: var(--zentrix-light);
+  --color-zentrix-slate: var(--zentrix-slate);
+  --color-zentrix-gold: var(--zentrix-gold);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--zentrix-navy);
+  color: var(--zentrix-slate);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--zentrix-white);
+  color: var(--zentrix-slate);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: rgba(49, 140, 231, 0.24);
+  color: var(--zentrix-navy);
+}
+
+/* Architectural Grid Overlays */
+.zentrix-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.zentrix-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(16, 43, 70, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 43, 70, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Editorial typography utilities */
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Subtle custom animations */
+@keyframes zentrix-pulse-line {
+  0% {
+    stroke-dashoffset: 240;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes zentrix-scroll-cue {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes zentrix-dash-flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+.animate-scroll-cue {
+  animation: zentrix-scroll-cue 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.animate-dash-flow {
+  stroke-dasharray: 6 6;
+  animation: zentrix-dash-flow 1.4s linear infinite;
+}
+
+.animate-pulse-line {
+  stroke-dasharray: 240;
+  animation: zentrix-pulse-line 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scroll-cue,
+  .animate-dash-flow,
+  .animate-pulse-line {
+    animation: none;
+  }
+}
+
+/* Accessible focus rings */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--zentrix-gold);
+  outline-offset: 2px;
+}
