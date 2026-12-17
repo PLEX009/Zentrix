@@ -2,7 +2,19 @@ import { NextResponse } from "next/server";
 import type {
   InstagramFeedResponse,
   InstagramMediaItem,
+  InstagramProfileInfo,
 } from "@/src/types/social";
+
+interface GraphProfilePayload {
+  id?: string;
+  username?: string;
+  name?: string;
+  biography?: string;
+  profile_picture_url?: string;
+  followers_count?: number;
+  follows_count?: number;
+  media_count?: number;
+}
 
 interface GraphMediaEntry {
   id: string;
@@ -12,6 +24,8 @@ interface GraphMediaEntry {
   thumbnail_url?: string;
   permalink: string;
   timestamp?: string;
+  like_count?: number;
+  comments_count?: number;
 }
 
 interface GraphMediaPayload {
@@ -44,77 +58,174 @@ function buildInstagramEmbedItem(rawUrl: string): InstagramMediaItem | null {
   }
 }
 
+/**
+ * Consulta la API oficial de Instagram (Meta Graph API v21.0):
+ * - Si se configura ZENTRIX_INSTAGRAM_USER_ID: usa graph.facebook.com/v21.0/{user_id} (cuentas Business vinculadas a Página de Facebook).
+ * - Si solo se configura ZENTRIX_INSTAGRAM_ACCESS_TOKEN: usa graph.instagram.com/v21.0/me (Instagram API con Instagram Login).
+ */
+async function fetchInstagramGraphApi(
+  accessToken: string,
+  igUserId: string,
+  fallbackHandle: string,
+  fallbackProfileUrl: string
+): Promise<InstagramFeedResponse | null> {
+  try {
+    const baseHost = igUserId
+      ? `https://graph.facebook.com/v21.0/${encodeURIComponent(igUserId)}`
+      : "https://graph.instagram.com/v21.0/me";
+
+    const profileFields = [
+      "id",
+      "username",
+      "name",
+      "biography",
+      "profile_picture_url",
+      "followers_count",
+      "follows_count",
+      "media_count",
+    ].join(",");
+
+    const mediaFields = [
+      "id",
+      "caption",
+      "media_type",
+      "media_url",
+      "thumbnail_url",
+      "permalink",
+      "timestamp",
+      "like_count",
+      "comments_count",
+    ].join(",");
+
+    const [profileRes, mediaRes] = await Promise.all([
+      fetch(
+        `${baseHost}?fields=${profileFields}&access_token=${encodeURIComponent(accessToken)}`,
+        {
+          next: { revalidate: 900 },
+          signal: AbortSignal.timeout(5500),
+        }
+      ),
+      fetch(
+        `${baseHost}/media?fields=${mediaFields}&limit=9&access_token=${encodeURIComponent(accessToken)}`,
+        {
+          next: { revalidate: 900 },
+          signal: AbortSignal.timeout(5500),
+        }
+      ),
+    ]);
+
+    if (!mediaRes.ok && !profileRes.ok) {
+      return null;
+    }
+
+    let profile: InstagramProfileInfo | undefined;
+    let resolvedHandle = fallbackHandle;
+    let resolvedProfileUrl = fallbackProfileUrl;
+
+    if (profileRes.ok) {
+      const p = (await profileRes.json()) as GraphProfilePayload;
+      if (p.id || p.username) {
+        const username = p.username ?? fallbackHandle.replace(/^@/, "");
+        resolvedHandle = `@${username}`;
+        resolvedProfileUrl = `https://www.instagram.com/${username}/`;
+        profile = {
+          id: p.id ?? username,
+          username,
+          name: p.name,
+          biography: p.biography,
+          avatarUrl: p.profile_picture_url,
+          followersCount: p.followers_count,
+          followsCount: p.follows_count,
+          mediaCount: p.media_count,
+        };
+      }
+    }
+
+    let items: InstagramMediaItem[] = [];
+    if (mediaRes.ok) {
+      const m = (await mediaRes.json()) as GraphMediaPayload;
+      items = (m.data ?? []).map((entry) => ({
+        id: entry.id,
+        permalink: entry.permalink,
+        mediaType: entry.media_type,
+        mediaUrl: entry.media_url,
+        thumbnailUrl: entry.thumbnail_url,
+        caption: entry.caption?.trim() || "Publicación oficial de ZENTRIX",
+        timestamp: entry.timestamp,
+        likeCount: entry.like_count,
+        commentsCount: entry.comments_count,
+      }));
+    }
+
+    if (!profile && items.length === 0) {
+      return null;
+    }
+
+    return {
+      ok: true,
+      configured: true,
+      source: "graph-api",
+      handle: resolvedHandle,
+      profileUrl: resolvedProfileUrl,
+      profile,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request: Request) {
-  const handle = process.env.NEXT_PUBLIC_ZENTRIX_INSTAGRAM_HANDLE ?? "@zentrix";
+  const rawHandle =
+    process.env.NEXT_PUBLIC_ZENTRIX_INSTAGRAM_HANDLE?.trim() || "@zentrix";
+  const handle = rawHandle.startsWith("@") ? rawHandle : `@${rawHandle}`;
   const cleanHandle = handle.replace(/^@/, "");
   const profileUrl =
-    process.env.NEXT_PUBLIC_ZENTRIX_INSTAGRAM_URL ??
+    process.env.NEXT_PUBLIC_ZENTRIX_INSTAGRAM_URL?.trim() ||
     `https://www.instagram.com/${cleanHandle}/`;
 
   const { searchParams } = new URL(request.url);
   const previewUrl = searchParams.get("url")?.trim();
-
   if (previewUrl) {
     const embedItem = buildInstagramEmbedItem(previewUrl);
     if (!embedItem) {
-      const errorResponse: InstagramFeedResponse = {
-        ok: false,
-        configured: false,
-        source: "unconfigured",
-        handle,
-        profileUrl,
-        items: [],
-        message: "Ingresa una URL válida de post o reel de Instagram (ej. https://www.instagram.com/p/CODIGO/).",
-      };
-      return NextResponse.json(errorResponse, { status: 400 });
+      return NextResponse.json(
+        {
+          ok: false,
+          configured: false,
+          source: "profile-embed",
+          handle,
+          profileUrl,
+          items: [],
+          message: "URL de publicación o reel de Instagram inválida.",
+        } satisfies InstagramFeedResponse,
+        { status: 400 }
+      );
     }
 
-    const previewResponse: InstagramFeedResponse = {
+    return NextResponse.json({
       ok: true,
       configured: true,
       source: "oembed-urls",
       handle,
       profileUrl,
       items: [embedItem],
-    };
-    return NextResponse.json(previewResponse);
+    } satisfies InstagramFeedResponse);
   }
 
-  // 1. Live Instagram Graph API (server-side token, never exposed to client)
-  const accessToken = process.env.ZENTRIX_INSTAGRAM_ACCESS_TOKEN?.trim();
+  // 1. Official Instagram Graph API v21.0 (Profile + Live Media Feed)
+  const accessToken = process.env.ZENTRIX_INSTAGRAM_ACCESS_TOKEN?.trim() ?? "";
+  const igUserId = process.env.ZENTRIX_INSTAGRAM_USER_ID?.trim() ?? "";
+
   if (accessToken) {
-    try {
-      const fields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp";
-      const graphUrl = `https://graph.instagram.com/me/media?fields=${fields}&limit=6&access_token=${encodeURIComponent(accessToken)}`;
-      const res = await fetch(graphUrl, {
-        next: { revalidate: 900 },
-        signal: AbortSignal.timeout(5000),
-      });
-
-      if (res.ok) {
-        const payload = (await res.json()) as GraphMediaPayload;
-        const items: InstagramMediaItem[] = (payload.data ?? []).map((entry) => ({
-          id: entry.id,
-          permalink: entry.permalink,
-          mediaType: entry.media_type,
-          mediaUrl: entry.media_url,
-          thumbnailUrl: entry.thumbnail_url,
-          caption: entry.caption ?? "Publicación oficial de ZENTRIX",
-          timestamp: entry.timestamp,
-        }));
-
-        const response: InstagramFeedResponse = {
-          ok: true,
-          configured: items.length > 0,
-          source: "graph-api",
-          handle,
-          profileUrl,
-          items,
-        };
-        return NextResponse.json(response);
-      }
-    } catch {
-      // Fall through cleanly to embed URLs or unconfigured status
+    const graphData = await fetchInstagramGraphApi(
+      accessToken,
+      igUserId,
+      handle,
+      profileUrl
+    );
+    if (graphData) {
+      return NextResponse.json(graphData);
     }
   }
 
@@ -131,27 +242,26 @@ export async function GET(request: Request) {
       .filter((item): item is InstagramMediaItem => item !== null);
 
     if (items.length > 0) {
-      const response: InstagramFeedResponse = {
+      return NextResponse.json({
         ok: true,
         configured: true,
         source: "oembed-urls",
         handle,
         profileUrl,
         items,
-      };
-      return NextResponse.json(response);
+      } satisfies InstagramFeedResponse);
     }
   }
 
-  const unconfiguredResponse: InstagramFeedResponse = {
+  // 3. Official Instagram Profile Embed fallback
+  return NextResponse.json({
     ok: true,
     configured: false,
-    source: "unconfigured",
+    source: "profile-embed",
     handle,
     profileUrl,
     items: [],
     message:
-      "API de Instagram activa. Configura ZENTRIX_INSTAGRAM_ACCESS_TOKEN (Graph API) o ZENTRIX_INSTAGRAM_POST_URLS en .env.local para mostrar publicaciones interactivas en vivo.",
-  };
-  return NextResponse.json(unconfiguredResponse);
+      "Mostrando el embed del perfil de Instagram. Para perfil nativo y publicaciones en vivo vía Instagram Graph API, configura ZENTRIX_INSTAGRAM_ACCESS_TOKEN en .env.local.",
+  } satisfies InstagramFeedResponse);
 }

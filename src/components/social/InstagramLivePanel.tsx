@@ -2,156 +2,285 @@
 
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/src/context/LanguageContext";
-import type { InstagramFeedResponse } from "@/src/types/social";
+import type {
+  InstagramFeedResponse,
+  InstagramMediaItem,
+} from "@/src/types/social";
 import { fetchInstagramFeed } from "@/src/services/socialService";
+import { SocialShowcaseRow } from "@/src/components/social/SocialShowcaseRow";
+
+const INSTAGRAM_ICON = (
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    aria-hidden="true"
+  >
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+function formatCount(value?: number): string {
+  if (typeof value !== "number") return "—";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(value);
+}
 
 export function InstagramLivePanel() {
   const { locale } = useLanguage();
   const isEn = locale === "en";
   const [feed, setFeed] = useState<InstagramFeedResponse | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [testUrl, setTestUrl] = useState("");
-  const [previewError, setPreviewError] = useState("");
+  const [selectedPost, setSelectedPost] = useState<InstagramMediaItem | null>(
+    null
+  );
+  const [embedIndex, setEmbedIndex] = useState(0);
 
   useEffect(() => {
     let active = true;
     fetchInstagramFeed()
       .then((data) => {
-        if (active) {
-          setFeed(data);
-          setLoading(false);
-        }
+        if (active) setFeed(data);
       })
-      .catch(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  const handleLoadPreview = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!testUrl.trim()) return;
-    setPreviewError("");
-    setLoading(true);
-    try {
-      const result = await fetchInstagramFeed(testUrl.trim());
-      if (!result.ok || result.items.length === 0) {
-        setPreviewError(result.message ?? "No se pudo cargar esa publicación.");
-      } else {
-        setFeed(result);
-        setActiveIndex(0);
-        setTestUrl("");
-      }
-    } catch {
-      setPreviewError("Error al consultar la API de Instagram.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const activeItem = feed?.items[activeIndex] ?? null;
-  const profileUrl = feed?.profileUrl ?? "https://www.instagram.com/";
   const handle = feed?.handle ?? "@zentrix";
+  const cleanHandle = handle.replace(/^@/, "");
+  const profileUrl = feed?.profileUrl ?? `https://www.instagram.com/${cleanHandle}/`;
+  const profileEmbedUrl = `https://www.instagram.com/${cleanHandle}/embed`;
+  const isGraphApi = feed?.source === "graph-api";
+  const isOEmbed = feed?.source === "oembed-urls" && feed.items.length > 0;
+  const activeEmbedItem = isOEmbed ? feed.items[embedIndex] ?? feed.items[0] : null;
 
   return (
-    <article className="flex h-full flex-col justify-between border border-white/14 bg-zentrix-navy-deep/90 text-white">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center border border-white/15 bg-zentrix-navy text-white">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="5" />
-              <circle cx="12" cy="12" r="4" />
-              <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-            </svg>
-          </span>
-          <div>
-            <h3 className="font-display text-base font-semibold text-white">
-              Instagram
-            </h3>
-            <p className="font-mono text-[10px] tracking-[0.16em] text-white/55">
-              {handle} · GRAPH / EMBED API
-            </p>
-          </div>
-        </div>
-
-        <span
-          className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] ${
-            activeItem
-              ? "border-zentrix-electric/60 text-zentrix-electric"
-              : "border-zentrix-gold/50 text-zentrix-gold"
-          }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-          {activeItem ? (isEn ? "Live" : "En vivo") : isEn ? "API ready" : "API lista"}
-        </span>
-      </div>
-
-      {/* Interactive Feed / Embed Stage */}
-      <div className="flex flex-1 flex-col p-5">
-        {loading ? (
-          <div className="flex h-[360px] items-center justify-center border border-white/10 bg-[#071524]">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-white/50">
-              {isEn ? "Connecting Instagram API..." : "Conectando API de Instagram..."}
-            </span>
-          </div>
-        ) : activeItem ? (
-          <div className="flex flex-1 flex-col">
-            {activeItem.mediaType === "EMBED" && activeItem.embedUrl ? (
-              <div className="relative h-[360px] w-full overflow-hidden border border-white/12 bg-white">
-                <iframe
-                  key={activeItem.id}
-                  src={activeItem.embedUrl}
-                  title={`Instagram ${activeItem.id}`}
-                  className="h-full w-full border-0"
-                />
-              </div>
-            ) : (
-              <div className="flex h-[360px] flex-col overflow-hidden border border-white/12 bg-[#071524]">
-                <div className="relative flex-1 overflow-hidden bg-black">
-                  {activeItem.mediaType === "VIDEO" && activeItem.mediaUrl ? (
-                    <video
-                      key={activeItem.id}
-                      src={activeItem.mediaUrl}
-                      poster={activeItem.thumbnailUrl}
-                      controls
-                      playsInline
-                      className="h-full w-full object-contain"
-                    />
-                  ) : activeItem.mediaUrl ? (
+    <SocialShowcaseRow
+      id="canal-instagram"
+      eyebrowHandle={handle}
+      eyebrowSuffix={isEn ? "OFFICIAL CHANNEL" : "CANAL OFICIAL"}
+      title={isEn ? "ZENTRIX on Instagram" : "ZENTRIX en Instagram"}
+      description={
+        isEn
+          ? "Explore our latest Instagram posts, product architecture visuals, and engineering updates directly from this page."
+          : "Explora aquí mismo nuestras publicaciones recientes de Instagram, diseños de arquitectura y avances técnicos sin salir de la página."
+      }
+      bullets={
+        isEn
+          ? [
+              {
+                lead: "Product & UI craft",
+                text: "Snapshots of enterprise consoles, design systems, and custom platforms.",
+              },
+              {
+                lead: "Technology ecosystem",
+                text: "Engineering tips across React, Next.js, Node.js, Python, cloud, and CI/CD.",
+              },
+              {
+                lead: "ZENTRIX updates",
+                text: "New architectural concepts, technical releases, and studio highlights.",
+              },
+            ]
+          : [
+              {
+                lead: "Producto y diseño técnico",
+                text: "Vistas de consolas empresariales, sistemas de interfaz y plataformas a medida.",
+              },
+              {
+                lead: "Ecosistema tecnológico",
+                text: "Buenas prácticas en React, Next.js, Node.js, Python, infraestructura cloud y CI/CD.",
+              },
+              {
+                lead: "Novedades ZENTRIX",
+                text: "Nuevos conceptos de arquitectura, lanzamientos y actividad del equipo.",
+              },
+            ]
+      }
+      ctaOverline={isEn ? "OFFICIAL INSTAGRAM" : "INSTAGRAM OFICIAL"}
+      ctaLabel={isEn ? `Follow ${handle}` : `Seguir a ${handle}`}
+      profileUrl={profileUrl}
+      cardHandle={handle}
+      cardStatusText={
+        isGraphApi
+          ? "Instagram Graph API v21"
+          : isEn
+            ? "Official Instagram Account"
+            : "Cuenta Oficial Instagram"
+      }
+      cardActionLabel={isEn ? "View profile" : "Ver perfil"}
+      accentColor="#E1306C"
+      icon={INSTAGRAM_ICON}
+    >
+      <div className="rounded-xl border border-zentrix-navy/10 bg-zentrix-light/45 p-3 sm:p-4">
+        {/* MODE A: Full Native Instagram Graph API Profile + Interactive 3-Column Feed */}
+        {isGraphApi && feed ? (
+          <div className="rounded-lg bg-white p-4">
+            {feed.profile ? (
+              <div className="border-b border-zentrix-navy/10 pb-3.5">
+                <div className="flex flex-wrap items-center gap-4">
+                  {feed.profile.avatarUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={activeItem.mediaUrl}
-                      alt={activeItem.caption}
-                      className="h-full w-full object-cover"
+                      src={feed.profile.avatarUrl}
+                      alt={feed.profile.username}
+                      className="h-14 w-14 rounded-full border-2 border-[#E1306C]/70 object-cover p-0.5"
+                    />
+                  ) : (
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-zentrix-navy text-white">
+                      {INSTAGRAM_ICON}
+                    </span>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-base font-bold text-zentrix-navy">
+                      {feed.profile.name || feed.profile.username}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-5 text-xs">
+                      <span>
+                        <strong className="font-bold text-zentrix-navy">
+                          {formatCount(feed.profile.mediaCount)}
+                        </strong>{" "}
+                        <span className="text-zentrix-slate/70">
+                          {isEn ? "Posts" : "Publicaciones"}
+                        </span>
+                      </span>
+                      <span>
+                        <strong className="font-bold text-zentrix-navy">
+                          {formatCount(feed.profile.followersCount)}
+                        </strong>{" "}
+                        <span className="text-zentrix-slate/70">
+                          {isEn ? "Followers" : "Seguidores"}
+                        </span>
+                      </span>
+                      <span>
+                        <strong className="font-bold text-zentrix-navy">
+                          {formatCount(feed.profile.followsCount)}
+                        </strong>{" "}
+                        <span className="text-zentrix-slate/70">
+                          {isEn ? "Following" : "Siguiendo"}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {feed.profile.biography ? (
+                  <p className="mt-2.5 text-xs leading-relaxed text-zentrix-slate/85">
+                    {feed.profile.biography}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Selected Post Viewer OR 3-Column Interactive Grid */}
+            {selectedPost ? (
+              <div className="mt-3.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPost(null)}
+                    className="font-mono text-[10px] uppercase tracking-[0.14em] text-zentrix-blue hover:text-zentrix-navy"
+                  >
+                    ← {isEn ? "Back to posts" : "Volver al perfil"}
+                  </button>
+                  <a
+                    href={selectedPost.permalink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#E1306C] hover:underline"
+                  >
+                    {isEn ? "Open post ↗" : "Ver en Instagram ↗"}
+                  </a>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-zentrix-navy/10 bg-zentrix-navy-deep">
+                  {selectedPost.mediaType === "VIDEO" && selectedPost.mediaUrl ? (
+                    <video
+                      key={selectedPost.id}
+                      src={selectedPost.mediaUrl}
+                      poster={selectedPost.thumbnailUrl}
+                      controls
+                      playsInline
+                      className="h-[260px] w-full object-contain"
+                    />
+                  ) : selectedPost.mediaUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={selectedPost.mediaUrl}
+                      alt={selectedPost.caption}
+                      className="h-[260px] w-full object-cover"
                     />
                   ) : null}
                 </div>
-                <div className="border-t border-white/10 p-3">
-                  <p className="line-clamp-2 text-xs leading-relaxed text-white/80">
-                    {activeItem.caption}
-                  </p>
-                </div>
+                <p className="mt-2.5 line-clamp-3 text-xs leading-relaxed text-zentrix-slate">
+                  {selectedPost.caption}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3.5 grid grid-cols-3 gap-2">
+                {feed.items.slice(0, 6).map((item) => {
+                  const preview =
+                    item.mediaType === "VIDEO"
+                      ? item.thumbnailUrl || item.mediaUrl
+                      : item.mediaUrl;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedPost(item)}
+                      className="group relative aspect-square overflow-hidden rounded-md bg-zentrix-light"
+                    >
+                      {preview ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={preview}
+                          alt={item.caption}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : null}
+                      {item.mediaType === "VIDEO" ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2 right-2 rounded bg-black/65 px-1.5 py-0.5 font-mono text-[9px] text-white"
+                        >
+                          ▶
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
             )}
+          </div>
+        ) : activeEmbedItem && activeEmbedItem.embedUrl ? (
+          /* MODE B: Configured Official Post/Reel URLs */
+          <div>
+            <div className="relative h-[390px] w-full overflow-hidden rounded-lg bg-white">
+              <iframe
+                key={activeEmbedItem.id}
+                src={activeEmbedItem.embedUrl}
+                title={`Instagram ${activeEmbedItem.id}`}
+                className="h-full w-full border-0"
+              />
+            </div>
 
             {feed && feed.items.length > 1 ? (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {feed.items.map((item, idx) => (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveIndex(idx)}
-                    className={`border px-2.5 py-1 font-mono text-[10px] transition-colors ${
-                      idx === activeIndex
-                        ? "border-zentrix-gold bg-zentrix-gold/15 text-zentrix-gold"
-                        : "border-white/15 text-white/60 hover:border-white/35 hover:text-white"
+                    onClick={() => setEmbedIndex(idx)}
+                    className={`rounded-md border px-3 py-1 font-mono text-[11px] transition-colors ${
+                      idx === embedIndex
+                        ? "border-zentrix-navy bg-zentrix-navy text-white"
+                        : "border-zentrix-navy/15 bg-white text-zentrix-navy hover:border-zentrix-blue"
                     }`}
                   >
                     Post 0{idx + 1}
@@ -161,71 +290,43 @@ export function InstagramLivePanel() {
             ) : null}
           </div>
         ) : (
-          <div className="flex h-[360px] flex-col justify-between border border-white/10 bg-[#071524] p-5">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zentrix-gold">
-                {isEn ? "Active endpoint" : "Endpoint activo"} · /api/social/instagram
-              </p>
-              <p className="mt-2.5 text-sm leading-relaxed text-white/80">
-                {isEn
-                  ? "Interactive feed powered by Instagram Graph API and official reel/post embeds."
-                  : "Visor interactivo conectado a Instagram Graph API y embeds oficiales de reels y publicaciones."}
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-white/55">
-                {isEn
-                  ? "Instagram API ready. Set ZENTRIX_INSTAGRAM_ACCESS_TOKEN or ZENTRIX_INSTAGRAM_POST_URLS in .env.local to stream live posts."
-                  : feed?.message}
-              </p>
-            </div>
-
-            <form onSubmit={handleLoadPreview} className="space-y-2.5 border-t border-white/10 pt-4">
-              <label
-                htmlFor="instagram-preview-url"
-                className="block font-mono text-[10px] uppercase tracking-[0.16em] text-white/65"
-              >
-                {isEn ? "Test a post or reel via live API" : "Probar post o reel por API en vivo"}
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="instagram-preview-url"
-                  type="url"
-                  value={testUrl}
-                  onChange={(e) => setTestUrl(e.target.value)}
-                  placeholder="https://www.instagram.com/p/..."
-                  className="min-w-0 flex-1 border border-white/15 bg-zentrix-navy/70 px-3 py-2 text-xs text-white placeholder:text-white/30 focus:border-zentrix-gold focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="shrink-0 border border-zentrix-electric bg-zentrix-electric/20 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-white transition-colors hover:bg-zentrix-electric"
-                >
-                  {isEn ? "Load" : "Cargar"}
-                </button>
-              </div>
-              {previewError ? (
-                <p className="text-[11px] text-red-300">{previewError}</p>
-              ) : null}
-            </form>
+          /* MODE C: Official Instagram Interactive Profile Embed Frame */
+          <div className="relative h-[390px] w-full overflow-hidden rounded-lg border border-zentrix-navy/10 bg-white">
+            <iframe
+              src={profileEmbedUrl}
+              title={`Instagram ${handle}`}
+              loading="lazy"
+              className="h-full w-full border-0"
+            />
           </div>
         )}
-      </div>
 
-      {/* Direct Action to Instagram Profile */}
-      <div className="border-t border-white/10 bg-[#071524] px-5 py-4">
-        <a
-          href={profileUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group flex w-full items-center justify-between border border-white/20 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-white transition-colors hover:border-zentrix-gold hover:text-zentrix-gold"
-        >
-          <span>{isEn ? "See more on Instagram" : "Ver más en Instagram"}</span>
-          <span
-            aria-hidden="true"
-            className="transition-transform group-hover:translate-x-0.5"
+        {/* Bottom Platform Strip */}
+        <div className="mt-3 flex items-center justify-between border-t border-zentrix-navy/10 pt-3">
+          <div>
+            <p className="font-display text-sm font-bold text-zentrix-navy">
+              Instagram
+            </p>
+            <p className="text-[11px] text-zentrix-slate/65">
+              {isGraphApi
+                ? isEn
+                  ? "Connected via Instagram Graph API v21"
+                  : "Conectado vía Instagram Graph API v21"
+                : isEn
+                  ? "Official interactive Instagram embed"
+                  : "Embed oficial interactivo de Instagram"}
+            </p>
+          </div>
+          <a
+            href={profileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
           >
-            ↗
-          </span>
-        </a>
+            {isEn ? "Open Instagram" : "Abrir Instagram"}
+          </a>
+        </div>
       </div>
-    </article>
+    </SocialShowcaseRow>
   );
 }

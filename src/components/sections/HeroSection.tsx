@@ -119,7 +119,7 @@ export function HeroSection() {
                 href="#servicios"
                 className="group relative inline-flex items-center justify-center gap-3 overflow-hidden bg-zentrix-electric px-7 py-4 text-sm font-semibold tracking-[0.02em] text-white transition-all duration-300 hover:bg-zentrix-blue sm:w-auto"
               >
-                <span>{isEn ? "Explore solutions" : "Explorar soluciones"}</span>
+                <span>{isEn ? "Explore solutions" : "Proximamente"}</span>
                 <svg
                   width="16"
                   height="16"
@@ -137,18 +137,7 @@ export function HeroSection() {
                 </svg>
               </a>
 
-              <a
-                href="#contactanos"
-                className="group inline-flex items-center justify-center gap-3 border border-white/25 bg-white/[0.03] px-7 py-4 text-sm font-semibold tracking-[0.02em] text-white transition-all duration-300 hover:border-zentrix-gold hover:bg-white/[0.07] sm:w-auto"
-              >
-                <span>
-                  {isEn ? "Let's talk about your project" : "Hablemos de tu proyecto"}
-                </span>
-                <span
-                  className="h-1.5 w-1.5 rotate-45 bg-zentrix-gold transition-transform duration-300 group-hover:scale-125"
-                  aria-hidden="true"
-                />
-              </a>
+              
             </div>
 
             {/* Precision Engineering Pillars Strip */}
