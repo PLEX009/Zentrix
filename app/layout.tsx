@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { LanguageProvider } from "@/src/context/LanguageContext";
+import { OctopusTaskbar } from "@/src/components/layout/OctopusTaskbar";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -79,7 +80,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Saltar al contenido principal
         </a>
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          {children}
+          <OctopusTaskbar />
+        </LanguageProvider>
       </body>
     </html>
   );
